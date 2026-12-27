@@ -11,7 +11,7 @@ import android.view.KeyEvent;
 import android.view.InputDevice;
 import android.view.MotionEvent;
 import android.view.View;
-import android.view.animation.DecelerateInterpolator;
+import android.view.animation.LinearInterpolator;
 import android.view.WindowManager;
 import android.webkit.CookieManager;
 import android.webkit.WebChromeClient;
@@ -28,7 +28,6 @@ public class MainActivity extends Activity {
     private View cursor;
     private TextView hint;
     private float cursorX, cursorY;
-    private float step = 24f;
     private View customView;
     private WebChromeClient.CustomViewCallback customViewCallback;
     private long lastDpadTime;
@@ -123,29 +122,31 @@ public class MainActivity extends Activity {
         if (root == null || cursor == null) return;
         cursorX = Math.max(0, Math.min(cursorX, root.getWidth() - cursor.getWidth()));
         cursorY = Math.max(0, Math.min(cursorY, root.getHeight() - cursor.getHeight()));
+        // Short linear animation avoids the repeated-cancel lag from long easing animations.
         cursor.animate().cancel();
-        cursor.animate().x(cursorX).y(cursorY).setDuration(85).setInterpolator(new DecelerateInterpolator()).start();
+        cursor.animate().x(cursorX).y(cursorY).setDuration(32).setInterpolator(new LinearInterpolator()).start();
         cursor.bringToFront();
         if (hint != null) hint.bringToFront();
     }
 
     private void move(int dx, int dy) {
         long now = SystemClock.uptimeMillis();
-        float multiplier = (now - lastDpadTime < 120) ? 1.12f : 1f;
+        float multiplier = (now - lastDpadTime < 140) ? 1.25f : 1f;
         lastDpadTime = now;
-        float amount = dp(18f * multiplier);
+        float amount = dp(22f * multiplier);
         cursorX += dx * amount;
         cursorY += dy * amount;
-        // Keep the pointer in a comfortable screen area and scroll the webpage
-        // automatically when the user pushes beyond the top/bottom edge.
-        if (customView == null && dy > 0 && cursorY > root.getHeight() * 0.78f) {
-            int overflow = (int)(cursorY - root.getHeight() * 0.78f);
-            web.scrollBy(0, Math.max(dp(42), overflow));
-            cursorY = root.getHeight() * 0.78f;
-        } else if (customView == null && dy < 0 && cursorY < root.getHeight() * 0.18f && web.getScrollY() > 0) {
-            int overflow = (int)(root.getHeight() * 0.18f - cursorY);
-            web.scrollBy(0, -Math.max(dp(42), overflow));
-            cursorY = root.getHeight() * 0.18f;
+
+        // When moving down, keep the cursor close to the bottom while the page moves underneath it.
+        // Moving up uses a matching upper safe zone so reverse scrolling remains possible.
+        if (customView == null && dy > 0 && cursorY > root.getHeight() * 0.90f) {
+            int overflow = (int)(cursorY - root.getHeight() * 0.90f);
+            web.scrollBy(0, Math.max(dp(24), overflow));
+            cursorY = root.getHeight() * 0.90f;
+        } else if (customView == null && dy < 0 && cursorY < root.getHeight() * 0.14f && web.getScrollY() > 0) {
+            int overflow = (int)(root.getHeight() * 0.14f - cursorY);
+            web.scrollBy(0, -Math.max(dp(24), overflow));
+            cursorY = root.getHeight() * 0.14f;
         }
         placeCursor();
     }
@@ -198,7 +199,7 @@ public class MainActivity extends Activity {
                 case KeyEvent.KEYCODE_NUMPAD_ENTER:
                     if (event.getRepeatCount() == 0) clickAtCursor();
                     return true;
-                case KeyEvent.KEYCODE_MENU: showHint("D-pad moves cursor · At screen edges, page scrolls automatically · OK clicks"); return true;
+                case KeyEvent.KEYCODE_MENU: showHint("D-pad moves cursor · Page scrolls when cursor reaches screen edges · OK clicks"); return true;
                 case KeyEvent.KEYCODE_BACK:
                     if (customView != null) { web.evaluateJavascript("document.exitFullscreen?.()", null); return true; }
                     if (web.canGoBack()) { web.goBack(); return true; }
