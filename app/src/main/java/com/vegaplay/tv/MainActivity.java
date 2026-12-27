@@ -132,7 +132,7 @@ public class MainActivity extends Activity {
         long now = SystemClock.uptimeMillis();
         float multiplier = (now - lastDpadTime < 140) ? 1.25f : 1f;
         lastDpadTime = now;
-        float amount = dp(22f * multiplier);
+        float amount = dp(4f * multiplier);
         cursorX += dx * amount;
         cursorY += dy * amount;
 
