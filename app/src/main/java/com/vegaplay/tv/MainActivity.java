@@ -2,6 +2,8 @@ package com.vegaplay.tv;
 
 import android.app.Activity;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.SystemClock;
 import android.graphics.Color;
 import android.graphics.Typeface;
@@ -30,6 +32,9 @@ public class MainActivity extends Activity {
     private View customView;
     private WebChromeClient.CustomViewCallback customViewCallback;
     private long lastDpadTime;
+    private final Handler cursorHandler = new Handler(Looper.getMainLooper());
+    private static final long CURSOR_HIDE_DELAY_MS = 3000;
+    private final Runnable hideCursor = () -> { if (cursor != null) cursor.setVisibility(View.INVISIBLE); };
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -111,6 +116,7 @@ public class MainActivity extends Activity {
             cursorX = (root.getWidth() - cursor.getWidth()) / 2f;
             cursorY = (root.getHeight() - cursor.getHeight()) / 2f;
             placeCursor();
+            revealCursor();
         });
     }
 
@@ -128,7 +134,15 @@ public class MainActivity extends Activity {
         if (hint != null) hint.bringToFront();
     }
 
+    private void revealCursor() {
+        if (cursor == null) return;
+        cursor.setVisibility(View.VISIBLE);
+        cursorHandler.removeCallbacks(hideCursor);
+        cursorHandler.postDelayed(hideCursor, CURSOR_HIDE_DELAY_MS);
+    }
+
     private void move(int dx, int dy) {
+        revealCursor();
         long now = SystemClock.uptimeMillis();
         float multiplier = (now - lastDpadTime < 180) ? 1.6f : 1f;
         lastDpadTime = now;
@@ -151,6 +165,7 @@ public class MainActivity extends Activity {
     }
 
     private void clickAtCursor() {
+        revealCursor();
         View target = customView != null ? customView : web;
         if (target == null || !target.isShown()) return;
         int[] rootPos = new int[2];
@@ -216,6 +231,7 @@ public class MainActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        cursorHandler.removeCallbacks(hideCursor);
         if (web != null) { web.loadUrl("about:blank"); web.stopLoading(); web.destroy(); }
         super.onDestroy();
     }
