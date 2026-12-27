@@ -130,9 +130,9 @@ public class MainActivity extends Activity {
 
     private void move(int dx, int dy) {
         long now = SystemClock.uptimeMillis();
-        float multiplier = (now - lastDpadTime < 140) ? 1.25f : 1f;
+        float multiplier = (now - lastDpadTime < 180) ? 1.6f : 1f;
         lastDpadTime = now;
-        float amount = dp(4f * multiplier);
+        float amount = dp(10f * multiplier);
         cursorX += dx * amount;
         cursorY += dy * amount;
 
