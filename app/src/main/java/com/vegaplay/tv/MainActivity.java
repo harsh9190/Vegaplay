@@ -11,7 +11,6 @@ import android.view.KeyEvent;
 import android.view.InputDevice;
 import android.view.MotionEvent;
 import android.view.View;
-import android.view.animation.LinearInterpolator;
 import android.view.WindowManager;
 import android.webkit.CookieManager;
 import android.webkit.WebChromeClient;
@@ -122,9 +121,9 @@ public class MainActivity extends Activity {
         if (root == null || cursor == null) return;
         cursorX = Math.max(0, Math.min(cursorX, root.getWidth() - cursor.getWidth()));
         cursorY = Math.max(0, Math.min(cursorY, root.getHeight() - cursor.getHeight()));
-        // Short linear animation avoids the repeated-cancel lag from long easing animations.
-        cursor.animate().cancel();
-        cursor.animate().x(cursorX).y(cursorY).setDuration(32).setInterpolator(new LinearInterpolator()).start();
+        // Move immediately: no property animator or interpolation delay on TV remotes.
+        cursor.setX(cursorX);
+        cursor.setY(cursorY);
         cursor.bringToFront();
         if (hint != null) hint.bringToFront();
     }
