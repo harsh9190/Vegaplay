@@ -2,11 +2,13 @@ package com.vegaplay.tv;
 
 import android.app.Activity;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
 import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowManager;
 import android.webkit.CookieManager;
@@ -24,10 +26,9 @@ public class MainActivity extends Activity {
     private View cursor;
     private TextView hint;
     private float cursorX, cursorY;
-    private float step = 34f;
+    private float step = 24f;
     private View customView;
     private WebChromeClient.CustomViewCallback customViewCallback;
-    private FrameLayout.LayoutParams cursorParams;
     private long lastDpadTime;
 
     @Override public void onCreate(Bundle state) {
@@ -93,9 +94,8 @@ public class MainActivity extends Activity {
         pointer.setShape(GradientDrawable.OVAL);
         cursor.setBackground(pointer);
         cursor.setElevation(30f);
-        int size = dp(20);
-        cursorParams = new FrameLayout.LayoutParams(size, size);
-        root.addView(cursor, cursorParams);
+        FrameLayout.LayoutParams cp = new FrameLayout.LayoutParams(dp(20), dp(20));
+        root.addView(cursor, cp);
 
         hint = new TextView(this);
         hint.setText("VEGAPLAY TV  ·  D-pad: move  ·  OK: click  ·  BACK: exit / hide");
@@ -111,8 +111,8 @@ public class MainActivity extends Activity {
         root.addView(hint, hp);
         setContentView(root);
         root.post(() -> {
-            cursorX = root.getWidth() / 2f;
-            cursorY = root.getHeight() / 2f;
+            cursorX = (root.getWidth() - cursor.getWidth()) / 2f;
+            cursorY = (root.getHeight() - cursor.getHeight()) / 2f;
             placeCursor();
         });
     }
@@ -125,43 +125,56 @@ public class MainActivity extends Activity {
 
     private void placeCursor() {
         if (root == null || cursor == null) return;
-        cursorParams.leftMargin = Math.max(0, Math.min((int)cursorX, root.getWidth() - dp(20)));
-        cursorParams.topMargin = Math.max(0, Math.min((int)cursorY, root.getHeight() - dp(20)));
-        cursor.setLayoutParams(cursorParams);
+        float maxX = Math.max(0, root.getWidth() - cursor.getWidth());
+        float maxY = Math.max(0, root.getHeight() - cursor.getHeight());
+        cursorX = Math.max(0, Math.min(cursorX, maxX));
+        cursorY = Math.max(0, Math.min(cursorY, maxY));
+        // Translation avoids a full FrameLayout relayout on every remote key repeat.
+        cursor.setX(cursorX);
+        cursor.setY(cursorY);
         cursor.bringToFront();
         if (hint != null) hint.bringToFront();
     }
 
     private void move(int dx, int dy) {
-        long now = System.currentTimeMillis();
-        float multiplier = (now - lastDpadTime < 90) ? 1.6f : 1f;
+        long now = SystemClock.uptimeMillis();
+        float multiplier = (now - lastDpadTime < 90) ? 1.35f : 1f;
         lastDpadTime = now;
         float amount = dp(step * multiplier);
         cursorX += dx * amount;
         cursorY += dy * amount;
-        cursorX = Math.max(1, Math.min(cursorX, root.getWidth() - dp(22)));
-        cursorY = Math.max(1, Math.min(cursorY, root.getHeight() - dp(22)));
         placeCursor();
     }
 
     private void clickAtCursor() {
-        final float x = cursorX;
-        final float y = cursorY;
-        String js = "(function(){"
-          + "var x=" + x + ",y=" + y + ";"
-          + "var el=document.elementFromPoint(x,y);"
-          + "if(!el)return 'no-element';"
-          + "try{el.scrollIntoView({block:'nearest',inline:'nearest'});}catch(e){}"
-          + "var opts={bubbles:true,cancelable:true,view:window,clientX:x,clientY:y,button:0,buttons:1};"
-          + "try{el.dispatchEvent(new PointerEvent('pointerdown',Object.assign({pointerId:1,pointerType:'mouse',isPrimary:true},opts)));}catch(e){}"
-          + "el.dispatchEvent(new MouseEvent('mousedown',opts));"
-          + "try{el.dispatchEvent(new PointerEvent('pointerup',Object.assign({pointerId:1,pointerType:'mouse',isPrimary:true},opts)));}catch(e){}"
-          + "el.dispatchEvent(new MouseEvent('mouseup',opts));"
-          + "el.dispatchEvent(new MouseEvent('click',opts));"
-          + "if(el.focus)el.focus();"
-          + "return 'clicked:'+el.tagName;"
-          + "})()";
-        web.evaluateJavascript(js, result -> showHint("Cursor click · " + result));
+        View target = customView != null ? customView : web;
+        if (target == null || !target.isShown()) return;
+
+        int[] rootPos = new int[2];
+        int[] targetPos = new int[2];
+        root.getLocationOnScreen(rootPos);
+        target.getLocationOnScreen(targetPos);
+
+        // Cursor coordinates are root-view pixels; MotionEvent coordinates are target-local pixels.
+        float x = cursorX + cursor.getWidth() / 2f + rootPos[0] - targetPos[0];
+        float y = cursorY + cursor.getHeight() / 2f + rootPos[1] - targetPos[1];
+        x = Math.max(1, Math.min(x, target.getWidth() - 1));
+        y = Math.max(1, Math.min(y, target.getHeight() - 1));
+
+        long downTime = SystemClock.uptimeMillis();
+        MotionEvent down = MotionEvent.obtain(downTime, downTime,
+            MotionEvent.ACTION_DOWN, x, y, 0);
+        down.setSource(MotionEvent.SOURCE_TOUCHSCREEN);
+        target.dispatchTouchEvent(down);
+        down.recycle();
+
+        long upTime = SystemClock.uptimeMillis();
+        MotionEvent up = MotionEvent.obtain(downTime, upTime,
+            MotionEvent.ACTION_UP, x, y, 0);
+        up.setSource(MotionEvent.SOURCE_TOUCHSCREEN);
+        target.dispatchTouchEvent(up);
+        up.recycle();
+        showHint("Touch sent to " + (customView != null ? "video" : "page"));
     }
 
     private void showHint(String text) {
@@ -183,7 +196,9 @@ public class MainActivity extends Activity {
                 case KeyEvent.KEYCODE_DPAD_RIGHT: move(1,0); return true;
                 case KeyEvent.KEYCODE_DPAD_CENTER:
                 case KeyEvent.KEYCODE_ENTER:
-                case KeyEvent.KEYCODE_NUMPAD_ENTER: clickAtCursor(); return true;
+                case KeyEvent.KEYCODE_NUMPAD_ENTER:
+                    if (event.getRepeatCount() == 0) clickAtCursor();
+                    return true;
                 case KeyEvent.KEYCODE_MENU: showHint("D-pad moves cursor · OK clicks · BACK exits fullscreen"); return true;
                 case KeyEvent.KEYCODE_BACK:
                     if (customView != null) { web.evaluateJavascript("document.exitFullscreen?.()", null); return true; }
