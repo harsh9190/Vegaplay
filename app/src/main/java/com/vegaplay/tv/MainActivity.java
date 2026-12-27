@@ -32,7 +32,6 @@ public class MainActivity extends Activity {
     private View customView;
     private WebChromeClient.CustomViewCallback customViewCallback;
     private long lastDpadTime;
-    private boolean scrollMode = false;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -124,7 +123,8 @@ public class MainActivity extends Activity {
         if (root == null || cursor == null) return;
         cursorX = Math.max(0, Math.min(cursorX, root.getWidth() - cursor.getWidth()));
         cursorY = Math.max(0, Math.min(cursorY, root.getHeight() - cursor.getHeight()));
-        cursor.animate().x(cursorX).y(cursorY).setDuration(55).setInterpolator(new DecelerateInterpolator()).start();
+        cursor.animate().cancel();
+        cursor.animate().x(cursorX).y(cursorY).setDuration(85).setInterpolator(new DecelerateInterpolator()).start();
         cursor.bringToFront();
         if (hint != null) hint.bringToFront();
     }
@@ -136,6 +136,17 @@ public class MainActivity extends Activity {
         float amount = dp(18f * multiplier);
         cursorX += dx * amount;
         cursorY += dy * amount;
+        // Keep the pointer in a comfortable screen area and scroll the webpage
+        // automatically when the user pushes beyond the top/bottom edge.
+        if (customView == null && dy > 0 && cursorY > root.getHeight() * 0.78f) {
+            int overflow = (int)(cursorY - root.getHeight() * 0.78f);
+            web.scrollBy(0, Math.max(dp(42), overflow));
+            cursorY = root.getHeight() * 0.78f;
+        } else if (customView == null && dy < 0 && cursorY < root.getHeight() * 0.18f && web.getScrollY() > 0) {
+            int overflow = (int)(root.getHeight() * 0.18f - cursorY);
+            web.scrollBy(0, -Math.max(dp(42), overflow));
+            cursorY = root.getHeight() * 0.18f;
+        }
         placeCursor();
     }
 
@@ -178,12 +189,8 @@ public class MainActivity extends Activity {
         int key = event.getKeyCode();
         if (event.getAction() == KeyEvent.ACTION_DOWN) {
             switch (key) {
-                case KeyEvent.KEYCODE_DPAD_UP:
-                    if (scrollMode && customView == null) { web.smoothScrollBy(0, -dp(260)); return true; }
-                    move(0,-1); return true;
-                case KeyEvent.KEYCODE_DPAD_DOWN:
-                    if (scrollMode && customView == null) { web.smoothScrollBy(0, dp(260)); return true; }
-                    move(0,1); return true;
+                case KeyEvent.KEYCODE_DPAD_UP: move(0,-1); return true;
+                case KeyEvent.KEYCODE_DPAD_DOWN: move(0,1); return true;
                 case KeyEvent.KEYCODE_DPAD_LEFT: move(-1,0); return true;
                 case KeyEvent.KEYCODE_DPAD_RIGHT: move(1,0); return true;
                 case KeyEvent.KEYCODE_DPAD_CENTER:
@@ -191,10 +198,7 @@ public class MainActivity extends Activity {
                 case KeyEvent.KEYCODE_NUMPAD_ENTER:
                     if (event.getRepeatCount() == 0) clickAtCursor();
                     return true;
-                case KeyEvent.KEYCODE_MENU:
-                    scrollMode = !scrollMode;
-                    showHint(scrollMode ? "SCROLL MODE · UP/DOWN scroll page · MENU returns to cursor" : "CURSOR MODE · D-pad moves cursor · OK clicks");
-                    return true;
+                case KeyEvent.KEYCODE_MENU: showHint("D-pad moves cursor · At screen edges, page scrolls automatically · OK clicks"); return true;
                 case KeyEvent.KEYCODE_BACK:
                     if (customView != null) { web.evaluateJavascript("document.exitFullscreen?.()", null); return true; }
                     if (web.canGoBack()) { web.goBack(); return true; }
