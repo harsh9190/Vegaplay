@@ -11,6 +11,7 @@ import android.view.KeyEvent;
 import android.view.InputDevice;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.animation.DecelerateInterpolator;
 import android.view.WindowManager;
 import android.webkit.CookieManager;
 import android.webkit.WebChromeClient;
@@ -31,6 +32,7 @@ public class MainActivity extends Activity {
     private View customView;
     private WebChromeClient.CustomViewCallback customViewCallback;
     private long lastDpadTime;
+    private boolean scrollMode = false;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -122,17 +124,16 @@ public class MainActivity extends Activity {
         if (root == null || cursor == null) return;
         cursorX = Math.max(0, Math.min(cursorX, root.getWidth() - cursor.getWidth()));
         cursorY = Math.max(0, Math.min(cursorY, root.getHeight() - cursor.getHeight()));
-        cursor.setX(cursorX);
-        cursor.setY(cursorY);
+        cursor.animate().x(cursorX).y(cursorY).setDuration(55).setInterpolator(new DecelerateInterpolator()).start();
         cursor.bringToFront();
         if (hint != null) hint.bringToFront();
     }
 
     private void move(int dx, int dy) {
         long now = SystemClock.uptimeMillis();
-        float multiplier = (now - lastDpadTime < 90) ? 1.35f : 1f;
+        float multiplier = (now - lastDpadTime < 120) ? 1.12f : 1f;
         lastDpadTime = now;
-        float amount = dp(step * multiplier);
+        float amount = dp(18f * multiplier);
         cursorX += dx * amount;
         cursorY += dy * amount;
         placeCursor();
@@ -177,8 +178,12 @@ public class MainActivity extends Activity {
         int key = event.getKeyCode();
         if (event.getAction() == KeyEvent.ACTION_DOWN) {
             switch (key) {
-                case KeyEvent.KEYCODE_DPAD_UP: move(0,-1); return true;
-                case KeyEvent.KEYCODE_DPAD_DOWN: move(0,1); return true;
+                case KeyEvent.KEYCODE_DPAD_UP:
+                    if (scrollMode && customView == null) { web.smoothScrollBy(0, -dp(260)); return true; }
+                    move(0,-1); return true;
+                case KeyEvent.KEYCODE_DPAD_DOWN:
+                    if (scrollMode && customView == null) { web.smoothScrollBy(0, dp(260)); return true; }
+                    move(0,1); return true;
                 case KeyEvent.KEYCODE_DPAD_LEFT: move(-1,0); return true;
                 case KeyEvent.KEYCODE_DPAD_RIGHT: move(1,0); return true;
                 case KeyEvent.KEYCODE_DPAD_CENTER:
@@ -186,7 +191,10 @@ public class MainActivity extends Activity {
                 case KeyEvent.KEYCODE_NUMPAD_ENTER:
                     if (event.getRepeatCount() == 0) clickAtCursor();
                     return true;
-                case KeyEvent.KEYCODE_MENU: showHint("D-pad moves cursor · OK clicks · BACK exits fullscreen"); return true;
+                case KeyEvent.KEYCODE_MENU:
+                    scrollMode = !scrollMode;
+                    showHint(scrollMode ? "SCROLL MODE · UP/DOWN scroll page · MENU returns to cursor" : "CURSOR MODE · D-pad moves cursor · OK clicks");
+                    return true;
                 case KeyEvent.KEYCODE_BACK:
                     if (customView != null) { web.evaluateJavascript("document.exitFullscreen?.()", null); return true; }
                     if (web.canGoBack()) { web.goBack(); return true; }
