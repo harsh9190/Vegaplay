@@ -8,6 +8,7 @@ import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
 import android.view.KeyEvent;
+import android.view.InputDevice;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowManager;
@@ -61,9 +62,7 @@ public class MainActivity extends Activity {
         web.setFocusable(true);
         web.setFocusableInTouchMode(true);
         web.setWebViewClient(new WebViewClient() {
-            @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
-                return false;
-            }
+            @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { return false; }
         });
         web.setWebChromeClient(new WebChromeClient() {
             @Override public void onShowCustomView(View view, CustomViewCallback callback) {
@@ -94,8 +93,7 @@ public class MainActivity extends Activity {
         pointer.setShape(GradientDrawable.OVAL);
         cursor.setBackground(pointer);
         cursor.setElevation(30f);
-        FrameLayout.LayoutParams cp = new FrameLayout.LayoutParams(dp(20), dp(20));
-        root.addView(cursor, cp);
+        root.addView(cursor, new FrameLayout.LayoutParams(dp(20), dp(20)));
 
         hint = new TextView(this);
         hint.setText("VEGAPLAY TV  ·  D-pad: move  ·  OK: click  ·  BACK: exit / hide");
@@ -117,19 +115,13 @@ public class MainActivity extends Activity {
         });
     }
 
-    private void loadSite() {
-        web.loadUrl("https://vegaplay.im/");
-    }
-
+    private void loadSite() { web.loadUrl("https://vegaplay.im/"); }
     private int dp(float v) { return (int)(v * getResources().getDisplayMetrics().density + 0.5f); }
 
     private void placeCursor() {
         if (root == null || cursor == null) return;
-        float maxX = Math.max(0, root.getWidth() - cursor.getWidth());
-        float maxY = Math.max(0, root.getHeight() - cursor.getHeight());
-        cursorX = Math.max(0, Math.min(cursorX, maxX));
-        cursorY = Math.max(0, Math.min(cursorY, maxY));
-        // Translation avoids a full FrameLayout relayout on every remote key repeat.
+        cursorX = Math.max(0, Math.min(cursorX, root.getWidth() - cursor.getWidth()));
+        cursorY = Math.max(0, Math.min(cursorY, root.getHeight() - cursor.getHeight()));
         cursor.setX(cursorX);
         cursor.setY(cursorY);
         cursor.bringToFront();
@@ -149,29 +141,24 @@ public class MainActivity extends Activity {
     private void clickAtCursor() {
         View target = customView != null ? customView : web;
         if (target == null || !target.isShown()) return;
-
         int[] rootPos = new int[2];
         int[] targetPos = new int[2];
         root.getLocationOnScreen(rootPos);
         target.getLocationOnScreen(targetPos);
-
-        // Cursor coordinates are root-view pixels; MotionEvent coordinates are target-local pixels.
         float x = cursorX + cursor.getWidth() / 2f + rootPos[0] - targetPos[0];
         float y = cursorY + cursor.getHeight() / 2f + rootPos[1] - targetPos[1];
         x = Math.max(1, Math.min(x, target.getWidth() - 1));
         y = Math.max(1, Math.min(y, target.getHeight() - 1));
 
         long downTime = SystemClock.uptimeMillis();
-        MotionEvent down = MotionEvent.obtain(downTime, downTime,
-            MotionEvent.ACTION_DOWN, x, y, 0);
-        down.setSource(MotionEvent.SOURCE_TOUCHSCREEN);
+        MotionEvent down = MotionEvent.obtain(downTime, downTime, MotionEvent.ACTION_DOWN, x, y, 0);
+        down.setSource(InputDevice.SOURCE_TOUCHSCREEN);
         target.dispatchTouchEvent(down);
         down.recycle();
 
         long upTime = SystemClock.uptimeMillis();
-        MotionEvent up = MotionEvent.obtain(downTime, upTime,
-            MotionEvent.ACTION_UP, x, y, 0);
-        up.setSource(MotionEvent.SOURCE_TOUCHSCREEN);
+        MotionEvent up = MotionEvent.obtain(downTime, upTime, MotionEvent.ACTION_UP, x, y, 0);
+        up.setSource(InputDevice.SOURCE_TOUCHSCREEN);
         target.dispatchTouchEvent(up);
         up.recycle();
         showHint("Touch sent to " + (customView != null ? "video" : "page"));
